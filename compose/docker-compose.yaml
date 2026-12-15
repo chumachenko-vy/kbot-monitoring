@@ -1,0 +1,83 @@
+# Локальний dev-стенд моніторингу (крок 1).
+# Запуск:  docker compose up -d
+# Grafana: http://localhost:3000   Prometheus: http://localhost:9090
+
+name: kbot-monitoring
+
+# Спільні налаштування логування для всіх сервісів.
+# labels=com.docker.compose.service — Docker допише назву сервісу в кожен рядок лог-файлу
+# (поле attrs), і Fluent Bit знатиме, чий це лог.
+x-logging: &logging
+  driver: json-file
+  options:
+    labels: com.docker.compose.service
+    max-size: 10m
+    max-file: "3"
+
+services:
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+    depends_on: [loki, prometheus]
+    logging: *logging
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-otlp-receiver          # приймати OTLP-метрики на /api/v1/otlp
+      - --enable-feature=exemplar-storage   # зберігати exemplars (знадобиться для trace_id)
+    volumes:
+      - ./prometheus/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    logging: *logging
+
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "3100:3100"
+    logging: *logging
+
+  fluent-bit:
+    image: fluent/fluent-bit:5.2.2
+    command: ["-c", "/fluent-bit/etc/fluent-bit.yaml"]
+    user: "0"   # лог-файли Docker доступні лише root
+    volumes:
+      - ./fluent-bit/fluent-bit.yaml:/fluent-bit/etc/fluent-bit.yaml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - fluent-bit-state:/fluent-bit/state
+    depends_on: [collector]
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    environment:
+      # dev-режим: заходимо без логіна одразу як Admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus, loki]
+    logging: *logging
+
+volumes:
+  prometheus-data:
+  loki-data:
+  grafana-data:
+  fluent-bit-state:

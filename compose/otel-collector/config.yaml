@@ -1,0 +1,69 @@
+# OpenTelemetry Collector — єдина точка входу для всієї телеметрії.
+# Приймає OTLP (від kbot і від Fluent Bit) і розкладає по сховищах:
+#   logs    -> Loki        (нативний OTLP-ендпоінт Loki 3)
+#   metrics -> Prometheus  (нативний OTLP-receiver Prometheus 3)
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Захист від OOM: якщо пам'ять підходить до ліміту — тимчасово відмовляємо прийом.
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+
+  # Fluent Bit кладе назву сервісу в атрибут КОЖНОГО запису (service.name).
+  # Цей процесор переносить його на рівень resource і групує записи по ньому,
+  # щоб Loki зробив з нього індекс-лейбл service_name.
+  groupbyattrs/service:
+    keys: [service.name]
+
+  # Docker залишає в кінці кожного рядка "\n" — прибираємо (мова OTTL).
+  transform/trim:
+    log_statements:
+      - replace_pattern(log.body, "\\n$", "")
+
+exporters:
+  # Батчинг тепер робиться в самому експортері (sending_queue.batch),
+  # окремий процесор `batch` у нових версіях deprecated.
+  otlp_http/loki:
+    endpoint: http://loki:3100/otlp
+    sending_queue:
+      batch: {}
+
+  otlp_http/prometheus:
+    endpoint: http://prometheus:9090/api/v1/otlp
+    sending_queue:
+      batch: {}
+
+  # Друкує в stdout коротке зведення — зручно для налагодження.
+  debug:
+    verbosity: basic
+
+service:
+  # Власні метрики Collector-а (скільки прийняв/відправив/відкинув).
+  # За замовчуванням слухають лише localhost — відкриваємо, щоб їх скрейпив Prometheus.
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
+
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/trim, groupbyattrs/service]
+      exporters: [otlp_http/loki]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_http/prometheus, debug]

@@ -1,0 +1,57 @@
+# Fluent Bit — агент збору логів (новий YAML-формат конфігу; класичний .conf застарів).
+# Ланцюжок: tail файлів Docker -> фільтри (додаємо service.name) -> OTLP у Collector.
+
+service:
+  flush: 1
+  log_level: info
+  # Вбудований HTTP-сервер з власними метриками: /api/v2/metrics/prometheus
+  http_server: on
+  http_listen: 0.0.0.0
+  http_port: 2020
+
+pipeline:
+  inputs:
+    # Docker (драйвер json-file) пише stdout/stderr кожного контейнера у файл:
+    #   /var/lib/docker/containers/<id>/<id>-json.log
+    # Рядок там виглядає так:
+    #   {"log":"...","stream":"stdout","attrs":{"com.docker.compose.service":"loki"},"time":"..."}
+    - name: tail
+      tag: docker.*
+      path: /var/lib/docker/containers/*/*-json.log
+      # Вбудований парсер: розбирає JSON Docker-а і склеює довгі рядки, які Docker ріже на шматки по 16 КБ.
+      multiline.parser: docker
+      # Тут Fluent Bit пам'ятає, до якого місця дочитав кожен файл (переживає рестарт).
+      db: /fluent-bit/state/tail.db
+      refresh_interval: 10
+      skip_long_lines: on
+
+  filters:
+    # attrs -> на верхній рівень запису
+    - name: nest
+      match: docker.*
+      operation: lift
+      nested_under: attrs
+
+    # Назву compose-сервісу робимо атрибутом service.name (стандартна назва в OpenTelemetry).
+    # Поле time вже використане як час запису — окремим атрибутом воно не потрібне.
+    - name: modify
+      match: docker.*
+      rename: com.docker.compose.service service.name
+      remove: time
+
+    # Контейнери не з нашого compose-проєкту не мають цього лейбла — підписуємо їх окремо.
+    - name: modify
+      match: docker.*
+      condition: Key_does_not_exist service.name
+      add: service.name docker-other
+
+  outputs:
+    - name: opentelemetry
+      match: docker.*
+      host: collector
+      port: 4318
+      logs_uri: /v1/logs
+      # Текст повідомлення (поле log) стає body OTLP-запису,
+      # а решта полів (stream, service.name) — його атрибутами.
+      logs_body_key: $log
+      logs_body_key_attributes: true
