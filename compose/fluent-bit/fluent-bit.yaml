@@ -22,6 +22,8 @@ pipeline:
       multiline.parser: docker
       # Тут Fluent Bit пам'ятає, до якого місця дочитав кожен файл (переживає рестарт).
       db: /fluent-bit/state/tail.db
+      read_from_head: true
+      ignore_older: 1h
       refresh_interval: 10
       skip_long_lines: on
 
