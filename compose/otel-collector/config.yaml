@@ -2,6 +2,7 @@
 # Приймає OTLP (від kbot і від Fluent Bit) і розкладає по сховищах:
 #   logs    -> Loki        (нативний OTLP-ендпоінт Loki 3)
 #   metrics -> Prometheus  (нативний OTLP-receiver Prometheus 3)
+#   traces  -> Tempo       (OTLP gRPC)
 
 receivers:
   otlp:
@@ -42,6 +43,13 @@ exporters:
     sending_queue:
       batch: {}
 
+  otlp_grpc/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true        # усередині docker-мережі без TLS
+    sending_queue:
+      batch: {}
+
   # Друкує в stdout коротке зведення — зручно для налагодження.
   debug:
     verbosity: basic
@@ -63,6 +71,10 @@ service:
       receivers: [otlp]
       processors: [memory_limiter, transform/trim, groupbyattrs/service]
       exporters: [otlp_http/loki]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_grpc/tempo]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter]

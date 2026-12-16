@@ -1,4 +1,8 @@
 # Grafana підхоплює цей файл при старті — джерела даних з'являються без кліків у UI.
+# Головне тут — зв'язки між сигналами (correlations) через trace_id:
+#   метрика (exemplar) -> трейс,  лог -> трейс,  трейс -> логи.
+# УВАГА: Grafana підставляє змінні оточення в provisioning-файли,
+# тому власні змінні Grafana екрануються як $${...}.
 apiVersion: 1
 
 datasources:
@@ -8,9 +12,42 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: true
+    jsonData:
+      # Точки-exemplars на графіках kbot ведуть у Tempo на конкретний трейс.
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: tempo
+          urlDisplayLabel: Open trace
 
   - name: Loki
     type: loki
     uid: loki
     access: proxy
     url: http://loki:3100
+    jsonData:
+      # trace_id лежить у structured metadata запису — робимо з нього кнопку "Open trace".
+      derivedFields:
+        - name: TraceID
+          matcherType: label
+          matcherRegex: trace_id
+          url: "$${__value.raw}"
+          datasourceUid: tempo
+          urlDisplayLabel: Open trace
+
+  - name: Tempo
+    type: tempo
+    uid: tempo
+    access: proxy
+    url: http://tempo:3200
+    jsonData:
+      streamingEnabled:
+        search: true
+      nodeGraph:
+        enabled: true
+      # Зі спана — у логи цього ж трейсу в Loki.
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: "-5m"
+        spanEndTimeShift: "5m"
+        customQuery: true
+        query: '{service_name=~".+"} | trace_id="$${__trace.traceId}"'

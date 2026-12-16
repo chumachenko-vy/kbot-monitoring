@@ -1,6 +1,7 @@
-# Локальний dev-стенд моніторингу (крок 1).
-# Запуск:  docker compose up -d
-# Grafana: http://localhost:3000   Prometheus: http://localhost:9090
+# Локальний dev-стенд моніторингу.
+# Запуск стеку:          docker compose up -d
+# Стек + kbot:           docker compose --profile kbot up -d --build   (потрібен compose/.env)
+# Grafana: http://localhost:3000   Prometheus: http://localhost:9090   Tempo API: http://localhost:3200
 
 name: kbot-monitoring
 
@@ -23,7 +24,25 @@ services:
     ports:
       - "4317:4317"   # OTLP gRPC
       - "4318:4318"   # OTLP HTTP
-    depends_on: [loki, prometheus]
+    depends_on: [loki, prometheus, tempo]
+    logging: *logging
+
+  # Бот, якого моніторимо. Збирається з локального клону репозиторію kbot.
+  # Профіль kbot: без нього стек піднімається і без Telegram-токена.
+  kbot:
+    profiles: [kbot]
+    build:
+      context: ${KBOT_SRC:-../../kbot}
+      args:
+        VERSION: local
+    environment:
+      TELE_TOKEN: ${TELE_TOKEN:-}
+      # Стандартні змінні OpenTelemetry SDK — код бота сам нічого не хардкодить.
+      OTEL_SERVICE_NAME: kbot
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=local
+    depends_on: [collector]
+    restart: unless-stopped
     logging: *logging
 
   prometheus:
@@ -33,6 +52,7 @@ services:
       - --storage.tsdb.path=/prometheus
       - --web.enable-otlp-receiver          # приймати OTLP-метрики на /api/v1/otlp
       - --enable-feature=exemplar-storage   # зберігати exemplars (знадобиться для trace_id)
+      - --enable-feature=created-timestamp-zero-ingestion
     volumes:
       - ./prometheus/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
       - prometheus-data:/prometheus
@@ -48,6 +68,16 @@ services:
       - loki-data:/loki
     ports:
       - "3100:3100"
+    logging: *logging
+
+  tempo:
+    image: grafana/tempo:3.1.2
+    command: ["-target=all", "-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "3200:3200"
     logging: *logging
 
   fluent-bit:
@@ -73,11 +103,12 @@ services:
       - grafana-data:/var/lib/grafana
     ports:
       - "3000:3000"
-    depends_on: [prometheus, loki]
+    depends_on: [prometheus, loki, tempo]
     logging: *logging
 
 volumes:
   prometheus-data:
   loki-data:
+  tempo-data:
   grafana-data:
   fluent-bit-state:

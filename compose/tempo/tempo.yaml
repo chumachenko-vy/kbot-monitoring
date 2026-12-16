@@ -1,0 +1,26 @@
+# Grafana Tempo 3 — сховище трейсів, монолітний режим (-target=all).
+# У Tempo 3 Kafka потрібна лише для мікросервісного режиму; моноліт працює без неї.
+
+stream_over_http_enabled: true   # потокові результати пошуку в Grafana
+
+server:
+  http_listen_port: 3200         # API для Grafana
+  log_level: warn
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317  # сюди шле трейси OTel Collector
+
+storage:
+  trace:
+    backend: local               # блоки на локальному диску (у хмарі тут був би GCS/S3)
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+usage_report:
+  reporting_enabled: false
