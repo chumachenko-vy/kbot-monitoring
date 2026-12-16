@@ -1,0 +1,19 @@
+# Звідки Flux бере Helm-чарти операторів.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: jetstack
+  namespace: flux-system
+spec:
+  type: oci                         # чарти cert-manager публікуються як OCI-артефакти
+  interval: 12h
+  url: oci://quay.io/jetstack/charts
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: open-telemetry
+  namespace: flux-system
+spec:
+  interval: 12h
+  url: https://open-telemetry.github.io/opentelemetry-helm-charts
