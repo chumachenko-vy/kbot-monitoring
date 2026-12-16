@@ -1,7 +1,8 @@
 # OpenTelemetry Collector під керуванням оператора (режим gateway, один Deployment).
 # Приймає OTLP від kbot (traces, metrics) і від Fluent Bit (logs) і роздає по сховищах.
 # Оператор сам створює з цього CR: Deployment, Service "otel-collector", ConfigMap,
-# ServiceAccount "otel-collector" і ServiceMonitor для власних метрик Collector-а.
+# ServiceAccount "otel-collector" і Service "otel-collector-monitoring" (:8888) для власних метрик.
+# ServiceMonitor на нього лежить у k8s/monitoring-config.
 apiVersion: opentelemetry.io/v1beta1
 kind: OpenTelemetryCollector
 metadata:
@@ -15,9 +16,6 @@ spec:
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 512Mi}
-  observability:
-    metrics:
-      enableMetrics: true     # оператор створить ServiceMonitor -> Prometheus скрейпить :8888
   config:
     receivers:
       otlp:

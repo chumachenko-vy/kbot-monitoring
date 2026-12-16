@@ -1,0 +1,20 @@
+# Шар 3: ресурси, яким потрібні CRD з шару 2 (ServiceMonitor ставить kube-prometheus-stack).
+# Якби вони лежали в шарі 2, на чистому кластері Flux не зміг би застосувати шар 2 взагалі:
+# dry-run впав би на ServiceMonitor, бо його CRD ще нема — а CRD з'явиться лише ПІСЛЯ застосування шару 2.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: monitoring-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: monitoring-stack
+  interval: 10m
+  retryInterval: 1m
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: kbot-monitoring
+  path: ./k8s/monitoring-config
+  prune: true
+  wait: true

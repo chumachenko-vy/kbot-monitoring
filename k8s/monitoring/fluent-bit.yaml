@@ -11,7 +11,8 @@ metadata:
 spec:
   interval: 30m
   dependsOn:
-    - name: loki            # логи нікуди йти, поки Loki не готовий
+    - name: loki                    # логи нікуди йти, поки Loki не готовий
+    - name: kube-prometheus-stack   # чарт створює ServiceMonitor — його CRD ставить kube-prometheus-stack
   chart:
     spec:
       chart: fluent-bit

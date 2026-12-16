@@ -1,0 +1,17 @@
+# Скрейп власних метрик OTel Collector-а (:8888 — скільки прийнято/відправлено/відкинуто).
+# Оператор вміє створювати такий ServiceMonitor сам (observability.metrics.enableMetrics),
+# але лише якщо CRD ServiceMonitor уже існував, коли оператор стартував. Оператор ставиться
+# раніше за kube-prometheus-stack, тож явний ресурс у git надійніший.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: otel-collector
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: otel-collector-monitoring          # сервіс, який створює оператор для CR "otel"
+      operator.opentelemetry.io/collector-service-type: monitoring
+  endpoints:
+    - port: monitoring
+      interval: 30s
