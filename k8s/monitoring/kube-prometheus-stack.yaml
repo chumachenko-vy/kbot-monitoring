@@ -1,0 +1,86 @@
+# kube-prometheus-stack: Prometheus Operator + Prometheus + kube-state-metrics + node-exporter.
+# Дає і метрики кластера (ноди, поди), і приймає OTLP-метрики kbot від Collector-а.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+  namespace: monitoring
+spec:
+  interval: 30m
+  timeout: 10m
+  chart:
+    spec:
+      chart: kube-prometheus-stack
+      version: 96.3.0             # Prometheus v3.17.0, Operator v0.95.2
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+        namespace: flux-system
+  install:
+    crds: CreateReplace           # CRD Prometheus Operator ставить і оновлює Flux
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  values:
+    fullnameOverride: kps         # короткі імена: сервіс Prometheus -> kps-prometheus
+
+    alertmanager:
+      enabled: false              # алертинг поза межами завдання — економимо ресурси
+    grafana:
+      enabled: false              # Grafana увімкнемо окремим кроком (3.5)
+
+    # Control plane у GKE керує Google — скрейпити etcd/scheduler/controller-manager нема як.
+    kubeEtcd:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeControllerManager:
+      enabled: false
+    kubeProxy:
+      enabled: false
+
+    prometheus:
+      prometheusSpec:
+        # Те саме, що прапорці в docker-compose:
+        enableOTLPReceiver: true                      # --web.enable-otlp-receiver
+        enableFeatures:
+          - exemplar-storage                          # exemplars із trace_id
+          - created-timestamp-zero-ingestion          # нуль на старті лічильника
+        otlp:
+          promoteResourceAttributes:
+            - service.name
+            - service.version
+            - service.instance.id
+            - deployment.environment.name
+            - k8s.namespace.name
+            - k8s.pod.name
+        tsdb:
+          outOfOrderTimeWindow: 30m
+        retention: 3d
+        # Брати ServiceMonitor/PodMonitor з усіх namespace, а не лише з лейблом цього релізу.
+        serviceMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelectorNilUsesHelmValues: false
+        resources:
+          requests: {cpu: 100m, memory: 512Mi}
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              # standard = pd-standard (HDD): не їсть квоту SSD_TOTAL_GB, на яку вже йдуть диски нод.
+              storageClassName: standard
+              accessModes: [ReadWriteOnce]
+              resources:
+                requests:
+                  storage: 10Gi
+
+    prometheusOperator:
+      resources:
+        requests: {cpu: 20m, memory: 64Mi}
+    kube-state-metrics:
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}
+    prometheus-node-exporter:
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}

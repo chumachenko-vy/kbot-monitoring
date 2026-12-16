@@ -1,0 +1,22 @@
+# Helm-чарти стеку. Обидва джерела — OCI-реєстри на ghcr.io.
+# Примітка: чарти Grafana/Loki/Tempo переїхали з grafana/helm-charts
+# у спільнотний grafana-community/helm-charts — старий репо більше не оновлюється.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: prometheus-community
+  namespace: flux-system
+spec:
+  type: oci
+  interval: 12h
+  url: oci://ghcr.io/prometheus-community/charts
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: grafana-community
+  namespace: flux-system
+spec:
+  type: oci
+  interval: 12h
+  url: oci://ghcr.io/grafana-community/helm-charts
