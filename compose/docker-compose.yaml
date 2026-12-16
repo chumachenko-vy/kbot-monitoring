@@ -52,7 +52,7 @@ services:
       - --storage.tsdb.path=/prometheus
       - --web.enable-otlp-receiver          # приймати OTLP-метрики на /api/v1/otlp
       - --enable-feature=exemplar-storage   # зберігати exemplars (знадобиться для trace_id)
-      - --enable-feature=created-timestamp-zero-ingestion
+      - --enable-feature=created-timestamp-zero-ingestion   # нуль на старті лічильника: rate() бачить перший інкремент
     volumes:
       - ./prometheus/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
       - prometheus-data:/prometheus
@@ -100,6 +100,7 @@ services:
       - GF_AUTH_DISABLE_LOGIN_FORM=true
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../k8s/monitoring/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports:
       - "3000:3000"

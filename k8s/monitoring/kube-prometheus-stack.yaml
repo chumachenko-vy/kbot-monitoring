@@ -29,8 +29,58 @@ spec:
 
     alertmanager:
       enabled: false              # алертинг поза межами завдання — економимо ресурси
+    # Grafana з чарту grafana-community (сабчарт kube-prometheus-stack): одразу дає готові
+    # дашборди Kubernetes, а sidecar підхоплює наші дашборди з ConfigMap-ів з лейблом grafana_dashboard.
+    # Логін admin, пароль згенерований чартом і лежить у Secret kube-prometheus-stack-grafana.
     grafana:
-      enabled: false              # Grafana увімкнемо окремим кроком (3.5)
+      enabled: true
+      grafana.ini:
+        analytics:
+          reporting_enabled: false
+          check_for_updates: false
+      resources:
+        requests: {cpu: 50m, memory: 128Mi}
+      sidecar:
+        datasources:
+          # Prometheus-джерело створює сам чарт (uid: prometheus); додаємо перехід exemplar -> трейс.
+          exemplarTraceIdDestinations:
+            datasourceUid: tempo
+            traceIdLabelName: trace_id
+            urlDisplayLabel: Open trace
+          alertmanager:
+            enabled: false
+      # Ті самі зв'язки між сигналами, що й у compose/grafana/provisioning/datasources.
+      # $${...} — екранування від підстановки змінних оточення при provisioning.
+      additionalDataSources:
+        - name: Loki
+          type: loki
+          uid: loki
+          access: proxy
+          url: http://loki.monitoring.svc:3100
+          jsonData:
+            derivedFields:
+              - name: TraceID
+                matcherType: label
+                matcherRegex: trace_id
+                url: "$${__value.raw}"
+                datasourceUid: tempo
+                urlDisplayLabel: Open trace
+        - name: Tempo
+          type: tempo
+          uid: tempo
+          access: proxy
+          url: http://tempo.monitoring.svc:3200
+          jsonData:
+            streamingEnabled:
+              search: true
+            nodeGraph:
+              enabled: true
+            tracesToLogsV2:
+              datasourceUid: loki
+              spanStartTimeShift: "-5m"
+              spanEndTimeShift: "5m"
+              customQuery: true
+              query: '{service_name=~".+"} | trace_id="$${__trace.traceId}"'
 
     # Control plane у GKE керує Google — скрейпити etcd/scheduler/controller-manager нема як.
     kubeEtcd:

@@ -1,0 +1,8 @@
+# Той самий дашборд, що й у кластері (k8s/monitoring/dashboards) — одне джерело правди.
+apiVersion: 1
+providers:
+  - name: kbot
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

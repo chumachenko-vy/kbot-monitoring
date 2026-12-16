@@ -41,7 +41,9 @@ spec:
         fluent-bit.yaml: |
           service:
             flush: 1
-            log_level: info
+            # warn, а не info: на info Fluent Bit пише рядок на КОЖНУ відправку,
+            # сам же його читає і відправляє — петля, що генерує трафік щосекунди.
+            log_level: warn
             http_server: on
             http_listen: 0.0.0.0
             http_port: 2020

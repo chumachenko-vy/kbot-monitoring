@@ -8,3 +8,14 @@ resources:
   - tempo.yaml
   - otel-collector.yaml
   - fluent-bit.yaml
+
+# Дашборди як код: JSON у git -> ConfigMap з лейблом grafana_dashboard -> sidecar Grafana.
+configMapGenerator:
+  - name: grafana-dashboard-kbot
+    namespace: monitoring
+    files:
+      - dashboards/kbot-observability.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
