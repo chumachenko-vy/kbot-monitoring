@@ -6,3 +6,5 @@ resources:
   - kube-prometheus-stack.yaml
   - loki.yaml
   - tempo.yaml
+  - otel-collector.yaml
+  - fluent-bit.yaml
