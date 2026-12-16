@@ -1,0 +1,7 @@
+# Точка входу для кластера "main".
+# Flux застосовує цю теку, а вона описує, ЩО і В ЯКОМУ ПОРЯДКУ розгортати.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - infrastructure.yaml
+  - monitoring.yaml

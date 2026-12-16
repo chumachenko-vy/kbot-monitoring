@@ -1,0 +1,19 @@
+# Шар 2: сам стек моніторингу (сховища, Collector, Fluent Bit, Grafana).
+# dependsOn: Flux не почне цей шар, доки шар 1 не стане Ready.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: monitoring-stack
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: monitoring-controllers
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: kbot-monitoring
+  path: ./k8s/monitoring
+  prune: true
+  wait: true

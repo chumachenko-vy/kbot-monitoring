@@ -1,0 +1,18 @@
+# Шар 1: контролери/оператори (cert-manager, OpenTelemetry Operator).
+# Вони встановлюють CRD, без яких шар 2 не застосується.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: monitoring-controllers
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: kbot-monitoring
+  path: ./k8s/infrastructure/controllers
+  prune: true
+  # Чекати, поки всі ресурси стануть Ready, — лише тоді шар вважається готовим.
+  wait: true
